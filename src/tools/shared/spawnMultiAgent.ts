@@ -52,6 +52,7 @@ import {
 import { buildInheritedEnvVars } from '../../utils/swarm/spawnUtils.js'
 import {
   readTeamFileAsync,
+  resolveMemberClaudeConfigDirBinding,
   sanitizeAgentName,
   sanitizeName,
   writeTeamFileAsync,
@@ -436,7 +437,12 @@ async function handleSpawnSplitPane(
   const flagsStr = inheritedFlags ? ` ${inheritedFlags}` : ''
   // Propagate env vars that teammates need but may not inherit from tmux split-window shells.
   // Includes CLAUDECODE, CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS, and API provider vars.
-  const envStr = buildInheritedEnvVars()
+  const memberClaudeConfigBinding = await resolveMemberClaudeConfigDirBinding(teamName, name)
+  const envStr = buildInheritedEnvVars(
+    memberClaudeConfigBinding !== undefined
+      ? { claudeConfigDirOverride: memberClaudeConfigBinding }
+      : undefined,
+  )
   const spawnCommand = `cd ${quote([workingDir])} && env ${envStr} ${quote([binaryPath])} ${teammateArgs}${flagsStr}`
 
   // Send the command to the new pane
@@ -643,7 +649,12 @@ async function handleSpawnSeparateWindow(
   const flagsStr = inheritedFlags ? ` ${inheritedFlags}` : ''
   // Propagate env vars that teammates need but may not inherit from tmux split-window shells.
   // Includes CLAUDECODE, CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS, and API provider vars.
-  const envStr = buildInheritedEnvVars()
+  const memberClaudeConfigBinding = await resolveMemberClaudeConfigDirBinding(teamName, name)
+  const envStr = buildInheritedEnvVars(
+    memberClaudeConfigBinding !== undefined
+      ? { claudeConfigDirOverride: memberClaudeConfigBinding }
+      : undefined,
+  )
   const spawnCommand = `cd ${quote([workingDir])} && env ${envStr} ${quote([binaryPath])} ${teammateArgs}${flagsStr}`
 
   // Send the command to the new window

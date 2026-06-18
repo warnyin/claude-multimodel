@@ -11,6 +11,7 @@ import {
   buildInheritedEnvVars,
   getTeammateCommand,
 } from '../spawnUtils.js'
+import { resolveMemberClaudeConfigDirBinding } from '../teamHelpers.js'
 import { assignTeammateColor } from '../teammateLayoutManager.js'
 import { isInsideTmux } from './detection.js'
 import type {
@@ -148,8 +149,18 @@ export class PaneBackendExecutor implements TeammateExecutor {
       const flagsStr = inheritedFlags ? ` ${inheritedFlags}` : ''
       const workingDir = config.cwd
 
-      // Build environment variables to forward to teammate
-      const envStr = buildInheritedEnvVars()
+      // Build environment variables to forward to teammate.
+      // Per-member Claude account binding (from team config.json) overrides the inherited
+      // team CLAUDE_CONFIG_DIR so teammates can run under different accounts.
+      const memberClaudeConfigBinding = await resolveMemberClaudeConfigDirBinding(
+        config.teamName,
+        config.name,
+      )
+      const envStr = buildInheritedEnvVars(
+        memberClaudeConfigBinding !== undefined
+          ? { claudeConfigDirOverride: memberClaudeConfigBinding }
+          : undefined,
+      )
 
       const spawnCommand = `cd ${quote([workingDir])} && env ${envStr} ${quote([binaryPath])} ${teammateArgs}${flagsStr}`
 

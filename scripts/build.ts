@@ -119,7 +119,11 @@ const outfile = compile
 const buildTime = new Date().toISOString()
 const version = dev ? getDevVersion(pkg.version) : pkg.version
 
-mkdirSync(dirname(outfile), { recursive: true })
+const outDir = dirname(outfile)
+// Bun on Windows throws ENOENT for mkdirSync('.') — only create real subdirectories.
+if (outDir && outDir !== '.') {
+  mkdirSync(outDir, { recursive: true })
+}
 
 const externals = [
   '@ant/*',
@@ -167,7 +171,9 @@ const cmd = [
   '--outfile',
   outfile,
   '--minify',
-  '--bytecode',
+  // bytecode requires --format cjs on newer Bun; skip it for dev builds (no need for
+  // the optimization locally, and it unblocks dev-from-source on Windows).
+  ...(dev ? [] : ['--bytecode']),
   '--packages',
   'bundle',
   '--conditions',

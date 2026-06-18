@@ -86,6 +86,9 @@ export type TeamFile = {
     backendType?: BackendType
     isActive?: boolean // false when idle, undefined/true when active
     mode?: PermissionMode // Current permission mode for this teammate
+    // Per-member Claude account binding (a CLAUDE_CONFIG_DIR), written by the desktop app.
+    // null = the default account; undefined = inherit the team's account. (issue #27)
+    claudeConfigDirBinding?: string | null
   }>
 }
 
@@ -157,6 +160,22 @@ export async function readTeamFileAsync(
     )
     return null
   }
+}
+
+/**
+ * Resolves a teammate's per-member Claude account binding from the team config.json
+ * (written by the desktop app). Returns:
+ * - undefined: no per-member binding → inherit the team account
+ * - null: bound to the default account (~/.claude)
+ * - string: bound to that CLAUDE_CONFIG_DIR
+ */
+export async function resolveMemberClaudeConfigDirBinding(
+  teamName: string,
+  memberName: string,
+): Promise<string | null | undefined> {
+  const teamFile = await readTeamFileAsync(teamName)
+  const member = teamFile?.members.find(m => m.name === memberName)
+  return member ? member.claudeConfigDirBinding : undefined
 }
 
 /**

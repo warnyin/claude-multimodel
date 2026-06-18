@@ -2,6 +2,9 @@
  * Shared utilities for spawning teammates across different backends.
  */
 
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
 import {
   getChromeFlagOverride,
   getFlagSettingsPath,
@@ -127,15 +130,54 @@ const TEAMMATE_ENV_VARS = [
   'CURL_CA_BUNDLE',
 ] as const
 
+function normalizeConfigDir(dir: string): string {
+  const unified = dir.trim().replace(/\\/g, '/')
+  const collapsed = unified.replace(/\/{2,}/g, '/')
+  let end = collapsed.length
+  while (end > 1 && collapsed[end - 1] === '/') {
+    end -= 1
+  }
+  return collapsed.slice(0, end)
+}
+
+/**
+ * True when the config dir is the default `~/.claude`. The default must never be set
+ * as CLAUDE_CONFIG_DIR because it changes the macOS Keychain OAuth namespace and breaks
+ * subscription auth (agent-teams-ai issue #27).
+ */
+export function isDefaultClaudeConfigDir(dir: string): boolean {
+  return normalizeConfigDir(dir) === normalizeConfigDir(join(homedir(), '.claude'))
+}
+
 /**
  * Builds the `env KEY=VALUE ...` string for teammate spawn commands.
  * Always includes CLAUDECODE=1 and CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1,
  * plus any provider/config env vars that are set in the current process.
+ *
+ * Per-member account binding (`claudeConfigDirOverride`):
+ * - `undefined` — no per-member binding; forward the inherited (team) CLAUDE_CONFIG_DIR.
+ * - `null` or empty — teammate uses the DEFAULT account; omit CLAUDE_CONFIG_DIR entirely.
+ * - a dir string — teammate uses that account; set CLAUDE_CONFIG_DIR (unless it is the
+ *   default dir, in which case it is omitted — issue #27).
  */
-export function buildInheritedEnvVars(): string {
+export function buildInheritedEnvVars(options?: {
+  claudeConfigDirOverride?: string | null
+}): string {
+  const hasOverride =
+    options !== undefined &&
+    Object.prototype.hasOwnProperty.call(options, 'claudeConfigDirOverride')
+  const override = options?.claudeConfigDirOverride
   const envVars = ['CLAUDECODE=1', 'CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1']
 
   for (const key of TEAMMATE_ENV_VARS) {
+    if (key === 'CLAUDE_CONFIG_DIR' && hasOverride) {
+      // Per-member override replaces the inherited team value.
+      const trimmed = override?.trim()
+      if (trimmed && trimmed.length > 0 && !isDefaultClaudeConfigDir(trimmed)) {
+        envVars.push(`CLAUDE_CONFIG_DIR=${quote([trimmed])}`)
+      }
+      continue
+    }
     const value = process.env[key]
     if (value !== undefined && value !== '') {
       envVars.push(`${key}=${quote([value])}`)
